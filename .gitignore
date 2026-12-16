@@ -1,0 +1,4 @@
+*.crx
+*.xpi
+__pycache__/
+.DS_Store
