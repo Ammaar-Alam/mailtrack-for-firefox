@@ -1,7 +1,5 @@
 # Mailtrack for Firefox and Zen
 
-I made this because I was annoyed that [Mailtrack](https://mailsuite.com/) didn't work in Firefox. I use Zen, and I wanted the same green checkmarks in Gmail that I had in Arc.
-
 This builds a Firefox add-on from the [Mailsuite Chrome extension](https://chromewebstore.google.com/detail/ndnaehgpjlnokgebbaldlmgkapkpjkkb). You sign in with Google and keep your existing Mailtrack plan and activity history.
 
 > [!IMPORTANT]
