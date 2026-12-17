@@ -46,9 +46,25 @@ def patch(source, old, new):
 def manifest(data):
     m = json.loads(data)
     del m["update_url"]
-    m["name"] = "Mailtrack for Firefox & Zen"
-    m["description"] = "Unofficial Firefox and Zen build of the Mailsuite email tracker for Gmail."
-    m["browser_specific_settings"] = {"gecko": {"id": "mailtrack@zen.local"}}
+    m["name"] = "Mailtrack (Unofficial)"
+    m["description"] = "Track email opens in Gmail with your existing Mailsuite account."
+    m["browser_specific_settings"] = {
+        "gecko": {
+            "id": "mailtrack@zen.local",
+            "strict_min_version": "142.0",
+            "data_collection_permissions": {
+                "required": [
+                    "personallyIdentifyingInfo",
+                    "authenticationInfo",
+                    "personalCommunications",
+                    "websiteContent",
+                    "websiteActivity",
+                ]
+            },
+        }
+    }
+    m["host_permissions"].remove("https://api.rollbar.com/*")
+    m["host_permissions"].remove("https://http-intake.logs.datadoghq.eu/*")
     m["background"] = {"scripts": ["session.js", m["background"]["service_worker"]]}
 
     # Hook Gmail before the page can capture XMLHttpRequest
@@ -58,14 +74,30 @@ def manifest(data):
     return json.dumps(m, indent=2).encode()
 
 
+def replace_section(js, start, end, replacement=""):
+    first = js.index(start)
+    return js[:first] + replacement + js[js.index(end, first) :]
+
+
 def background(js):
+    # The Datadog logging SDK alone exceeds Mozilla's per-file size limit
+    js = replace_section(js, ",R=r.cw(", ";let tgs=")
+    js = patch(js, ";R();var tms", ";var tms")
+    js = replace_section(js, "z();var tmw=", "function tmz(")
+    js = replace_section(js, "tCv=tCO,", "chrome.runtime.onUpdateAvailable", "h=f=tmf,")
+    js = patch(js, "return tmE.eu.oP", "return chrome.runtime.getManifest().host_permissions")
+
+    # Skip Snowplow events while keeping the email notification handlers
+    js = patch(js, "tfM(),thp()", "thp()")
+    js = replace_section(js, "tfw=function(", "tfN=function(", "tfw=tmf,")
+
     for action in ("BLOCK", "REDIRECT"):
         js = patch(
             js, "chrome.declarativeNetRequest.RuleActionType." + action, json.dumps(action.lower())
         )
     js = patch(js, ",buttons:g", "")
     js = patch(js, ",chrome.notifications.onButtonClicked.addListener(tvr)", "")
-    js = patch(js, "chrome.runtime.requestUpdateCheck(", "chrome.runtime.requestUpdateCheck?.(")
+    js = patch(js, "chrome.runtime.requestUpdateCheck(function(e){console.log(e)}),", "")
 
     # Close the setup tab even if another window has focus
     js = patch(
@@ -104,8 +136,14 @@ def convert(name, data):
     # Go directly to the installer's Continue to Google link
     js = data.decode().replace("/getting-started", "/dashboard/welcome")
     js = js.replace("chrome.storage.sync||chrome.storage.local", "chrome.storage.local")
+    js = js.replace('Function("return this")()', "globalThis")
+    # The analytics POST helper is shared by Gmail, dashboard and video messages
+    if "https://ssl.google-analytics.com/collect" in js:
+        js = patch(js, 'var t=new XMLHttpRequest;t.open("POST",e,!0),t.send()', "")
     if name == "background.bundle.js":
         js = background(js)
+    elif name.endswith("/popup.bundle.js"):
+        js = patch(js, "return K.eu.oP", "return chrome.runtime.getManifest().host_permissions")
     elif name.endswith("/setup.bundle.js"):
         # A dismissed activation prompt must not suppress a fresh sign-in
         js = patch(
@@ -122,9 +160,12 @@ def convert(name, data):
             'if(!window.opener&&!location.pathname.endsWith("/dashboard/welcome"))return[2]',
         )
     elif name.endswith("/gmail.end.bundle.js"):
+        js = patch(js, "eqF(),eqk(e)", "eqF()")
+        js = patch(js, "ej0(),eUF()", "eUF()")
         # Use Mailtrack's background transport outside Gmail's cookie partition
         js = patch(js, 'a=(i=!(r=uI())||lW(r))?"Content script":"Background"', 'i=!1,a="Background"')
     elif name.endswith("/videoMessages.bundle.js"):
+        js = patch(js, "lh(),aC(", "aC(")
         js = patch(
             js,
             '"Failed to fetch"===e.response.error',
@@ -141,7 +182,10 @@ def build():
                 continue
             if name in {"scripts/gmail.js", "scripts/bundles/background.bundle.js"}:
                 continue
-            out.writestr(ZipInfo(name), convert(name, crx.read(name)), ZIP_DEFLATED)
+            data = convert(name, crx.read(name))
+            if name.endswith(".js") and len(data) > 5 * 1024 * 1024:
+                raise ValueError(f"{name} exceeds Mozilla's 5 MiB limit")
+            out.writestr(ZipInfo(name), data, ZIP_DEFLATED)
         out.writestr(ZipInfo("session.js"), (ROOT / "session.js").read_bytes(), ZIP_DEFLATED)
     temp.replace(OUTPUT)
     print(OUTPUT)

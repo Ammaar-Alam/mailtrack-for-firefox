@@ -1,13 +1,13 @@
 # Mailtrack for Firefox and Zen
 
-This builds a Firefox add-on from the [Mailsuite Chrome extension](https://chromewebstore.google.com/detail/ndnaehgpjlnokgebbaldlmgkapkpjkkb). You sign in with Google and keep your existing Mailtrack plan and activity history.
+**Mailtrack (Unofficial)** brings email tracking and open notifications to Gmail in Firefox and Zen. It uses the [Mailsuite Chrome extension](https://chromewebstore.google.com/detail/ndnaehgpjlnokgebbaldlmgkapkpjkkb). Sign in with Google to keep your existing Mailtrack plan and activity history.
 
 > [!IMPORTANT]
-> The add-on is unsigned. Firefox and Zen remove it when you quit the browser. Keep the XPI and load it again next time.
+> Local builds are unsigned. Firefox and Zen remove temporary add-ons when you quit the browser. Keep the XPI and load it again next time.
 
 ## Get started
 
-Download and unzip the [source](https://github.com/Ammaar-Alam/mailtrack-for-firefox/archive/refs/heads/main.zip). From that folder, run the following with Python 3.
+Use Firefox 142 or later, or a version of Zen based on Firefox 142 or later. Download and unzip the [source](https://github.com/Ammaar-Alam/mailtrack-for-firefox/archive/refs/heads/main.zip), then run this command from that folder with Python 3.
 
 ```sh
 python3 build.py
@@ -33,7 +33,9 @@ Both browsers accepted test notifications. For desktop alerts, enable them in [M
 
 ## How it works
 
-`build.py` adapts the background worker, Gmail page script, and network rules for Firefox. `session.js` keeps the sign-in handoff in browser session storage across Gmail reloads. The converter runs locally. The add-on still connects to Gmail and Mailsuite.
+`build.py` adapts the background worker, Gmail page script, and network rules for Firefox. It removes the bundled Datadog logging client and drops access to the Datadog and Rollbar logging hosts. `session.js` keeps the sign-in handoff in browser session storage across Gmail reloads.
+
+The converter runs locally. The add-on connects to Gmail and Mailsuite to process account information, messages, and tracking activity. See [Mailsuite’s privacy policy](https://mailsuite.com/en/privacy) for details.
 
 The first build caches the verified `.crx` for offline rebuilds. If the Chrome Web Store serves a different version, a fresh build stops with a checksum error. The generated add-on doesn't update itself.
 
